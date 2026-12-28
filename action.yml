@@ -1,0 +1,73 @@
+name: Helm CI
+description: Package a Helm chart and validate the exact archive for release
+author: VH & Co
+branding:
+  icon: check-circle
+  color: blue
+
+inputs:
+  chart-path:
+    description: Chart directory relative to the workspace
+    required: true
+  chart-version:
+    description: Optional version to set in the packaged chart
+    required: false
+    default: ''
+  app-version:
+    description: Optional application version to set in the packaged chart
+    required: false
+    default: ''
+  values-files:
+    description: Newline-delimited workspace-relative values files in override order
+    required: false
+    default: ''
+  release-name:
+    description: Helm release name used when rendering. Defaults to the chart name.
+    required: false
+    default: ''
+  namespace:
+    description: Optional namespace used when linting and rendering
+    required: false
+    default: ''
+  build-dependencies:
+    description: Build dependencies from the existing Chart.lock in an isolated copy
+    required: false
+    default: 'false'
+
+outputs:
+  bundle:
+    description: Directory containing the checked archive, manifests and checksums
+    value: ${{ steps.check.outputs.bundle }}
+  archive:
+    description: Absolute path to the checked chart archive
+    value: ${{ steps.check.outputs.archive }}
+  sha256:
+    description: SHA-256 of the checked chart archive
+    value: ${{ steps.check.outputs.sha256 }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false
+    - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      with:
+        version: v4.3.3
+    - name: Build Helm CI runner
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: go build -mod=readonly -buildvcs=false -o "$RUNNER_TEMP/helm-ci" ./cmd/helm-ci
+    - name: Package and check the archive
+      id: check
+      shell: bash
+      env:
+        CHART_PATH: ${{ inputs.chart-path }}
+        CHART_VERSION: ${{ inputs.chart-version }}
+        APP_VERSION: ${{ inputs.app-version }}
+        VALUES_FILES: ${{ inputs.values-files }}
+        RELEASE_NAME: ${{ inputs.release-name }}
+        NAMESPACE: ${{ inputs.namespace }}
+        BUILD_DEPENDENCIES: ${{ inputs.build-dependencies }}
+      run: '"$RUNNER_TEMP/helm-ci"'
